@@ -1,0 +1,174 @@
+{
+  "name": "GOLDIE",
+  "size": 220,
+  "default_action": "idle",
+  "actions": {
+    "idle": {
+      "fps": 6,
+      "loop": true,
+      "priority": 10,
+      "description": "站立待機微動/眨眼"
+    },
+    "walk_right": {
+      "fps": 10,
+      "loop": true,
+      "priority": 15,
+      "allow_roam": true,
+      "description": "向右漫步"
+    },
+    "walk_left": {
+      "fps": 10,
+      "loop": true,
+      "priority": 15,
+      "allow_roam": true,
+      "description": "向左漫步"
+    },
+    "drag": {
+      "fps": 12,
+      "loop": true,
+      "priority": 100,
+      "description": "被提起掙扎懸空"
+    },
+    "fall": {
+      "fps": 10,
+      "loop": true,
+      "priority": 90,
+      "description": "自由落下手腳晃動"
+    },
+    "land_squash": {
+      "fps": 12,
+      "loop": false,
+      "next": "idle",
+      "priority": 85,
+      "description": "落地緩衝站穩"
+    },
+    "sit_down": {
+      "fps": 8,
+      "loop": false,
+      "next": "sit_swing_legs",
+      "priority": 20,
+      "description": "站姿轉坐下"
+    },
+    "sit_swing_legs": {
+      "fps": 8,
+      "loop": true,
+      "priority": 20,
+      "description": "坐著晃腳"
+    },
+    "stand_up": {
+      "fps": 8,
+      "loop": false,
+      "next": "idle",
+      "priority": 20,
+      "description": "坐姿起身站好"
+    },
+    "lie_down": {
+      "fps": 8,
+      "loop": false,
+      "next": "drowse",
+      "priority": 20,
+      "description": "慢慢趴下"
+    },
+    "drowse": {
+      "fps": 5,
+      "loop": true,
+      "priority": 30,
+      "description": "打瞌睡頭部起伏"
+    },
+    "sleep": {
+      "fps": 4,
+      "loop": true,
+      "priority": 40,
+      "description": "熟睡呼嚕呼嚕"
+    },
+    "wake": {
+      "fps": 8,
+      "loop": false,
+      "next": "stretch",
+      "priority": 70,
+      "description": "突然驚醒"
+    },
+    "stretch": {
+      "fps": 8,
+      "loop": false,
+      "next": "idle",
+      "priority": 70,
+      "description": "打哈欠伸懶腰"
+    },
+    "read_book": {
+      "fps": 6,
+      "loop": true,
+      "priority": 20,
+      "description": "端坐看藍色書本"
+    },
+    "pet_head": {
+      "fps": 8,
+      "loop": true,
+      "priority": 60,
+      "description": "摸頭瞇眼享受"
+    },
+    "greeting": {
+      "fps": 8,
+      "loop": false,
+      "next": "idle",
+      "priority": 70,
+      "description": "開機登場打招呼"
+    },
+    "remind_rest": {
+      "fps": 6,
+      "loop": false,
+      "next": "idle",
+      "priority": 75,
+      "description": "舉牌喝咖啡休息提醒"
+    },
+    "click_annoyed": {
+      "fps": 8,
+      "loop": false,
+      "next": "idle",
+      "priority": 80,
+      "description": "連續戳弄生氣"
+    },
+    "chase_cursor": {
+      "fps": 12,
+      "loop": true,
+      "priority": 50,
+      "description": "歡快追逐游標"
+    },
+    "roll": {
+      "fps": 10,
+      "loop": false,
+      "next": "idle",
+      "priority": 35,
+      "description": "開心地原地翻滾拍手"
+    },
+    "sit_window": {
+      "fps": 6,
+      "loop": true,
+      "priority": 25,
+      "description": "坐在視窗框頂端"
+    }
+  },
+  "idle_behaviors": [
+    {
+      "action": "idle",
+      "weight": 35
+    },
+    {
+      "action": "walk_right",
+      "weight": 25
+    },
+    {
+      "action": "sit_down",
+      "weight": 15
+    },
+    {
+      "action": "read_book",
+      "weight": 15
+    },
+    {
+      "action": "roll",
+      "weight": 10
+    }
+  ],
+  "selected_size": 96
+}

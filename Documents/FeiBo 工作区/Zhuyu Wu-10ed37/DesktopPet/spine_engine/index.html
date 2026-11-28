@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <title>GOLDIE Live2D / Spine Engine</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent !important;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      background: transparent !important;
+    }
+  </style>
+  <!-- 引入本機離線 PixiJS 骨骼渲染引擎 -->
+  <script src="./pixi.min.js"></script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <script>
+    // 建立透明背景 PixiJS WebGL 應用程式
+    const app = new PIXI.Application({
+      width: window.innerWidth,
+      height: window.innerHeight,
+      transparent: true,
+      backgroundAlpha: 0,
+      antialias: true,
+      resolution: window.devicePixelRatio || 1,
+      autoDensity: true,
+      powerPreference: 'high-performance'
+    });
+    document.body.appendChild(app.view);
+
+    // 建立主要角色容器 (Stage Container)
+    const petContainer = new PIXI.Container();
+    app.stage.addChild(petContainer);
+
+    // 骨骼與關節層級定義 (FK / IK Hierarchy)
+    const bones = {
+      root: new PIXI.Container(),
+      hip: new PIXI.Container(),
+      torso: new PIXI.Container(),
+      head: new PIXI.Container(),
+      ear_l: new PIXI.Container(),
+      ear_r: new PIXI.Container(),
+      eye_l: new PIXI.Container(),
+      eye_r: new PIXI.Container(),
+      eyelid_l: new PIXI.Graphics(),
+      eyelid_r: new PIXI.Graphics(),
+      brows: new PIXI.Container(),
+      nose: new PIXI.Container(),
+      mouth: new PIXI.Container(),
+      arm_l: new PIXI.Container(),
+      arm_r: new PIXI.Container(),
+      leg_l: new PIXI.Container(),
+      leg_r: new PIXI.Container(),
+      tail: new PIXI.Container()
+    };
+
+    // 部件貼圖映射 (Sprites)
+    const partsMap = {};
+
+    // 組織骨骼父子樹狀架構
+    petContainer.addChild(bones.root);
+    bones.root.addChild(bones.hip);
+    bones.hip.addChild(bones.tail);
+    bones.hip.addChild(bones.leg_l);
+    bones.hip.addChild(bones.leg_r);
+    bones.hip.addChild(bones.torso);
+
+    bones.torso.addChild(bones.arm_l);
+    bones.torso.addChild(bones.arm_r);
+    bones.torso.addChild(bones.head);
+
+    bones.head.addChild(bones.ear_l);
+    bones.head.addChild(bones.ear_r);
+    bones.head.addChild(bones.brows);
+    bones.head.addChild(bones.eye_l);
+    bones.head.addChild(bones.eye_r);
+    bones.head.addChild(bones.nose);
+    bones.head.addChild(bones.mouth);
+
+    // 載入拆解完成的高解析度部件圖層
+    const partNames = [
+      'tail', 'leg_l', 'leg_r', 'torso', 'collar',
+      'arm_l', 'arm_r', 'ear_l', 'ear_r',
+      'head_base', 'blush', 'eye_l', 'eye_r',
+      'brows', 'nose_mouth'
+    ];
+
+    const baseUrl = '../assets/spine/parts/';
+
+    function loadAllParts() {
+      const loader = PIXI.Assets;
+      const promises = partNames.map(name => {
+        return loader.load(baseUrl + name + '.png').then(texture => {
+          const spr = new PIXI.Sprite(texture);
+          spr.anchor.set(0.5, 0.5);
+          partsMap[name] = spr;
+        });
+      });
+
+      Promise.all(promises).then(() => {
+        setupSkeletalSlots();
+      });
+    }
+
+    function setupSkeletalSlots() {
+      // 掛載部位至對應骨骼節點
+      if (partsMap.tail) bones.tail.addChild(partsMap.tail);
+      if (partsMap.leg_l) bones.leg_l.addChild(partsMap.leg_l);
+      if (partsMap.leg_r) bones.leg_r.addChild(partsMap.leg_r);
+      if (partsMap.torso) bones.torso.addChild(partsMap.torso);
+      if (partsMap.collar) bones.torso.addChild(partsMap.collar);
+      if (partsMap.arm_l) bones.arm_l.addChild(partsMap.arm_l);
+      if (partsMap.arm_r) bones.arm_r.addChild(partsMap.arm_r);
+      if (partsMap.head_base) bones.head.addChild(partsMap.head_base);
+      if (partsMap.blush) bones.head.addChild(partsMap.blush);
+      if (partsMap.brows) bones.brows.addChild(partsMap.brows);
+      if (partsMap.eye_l) bones.eye_l.addChild(partsMap.eye_l);
+      if (partsMap.eye_r) bones.eye_r.addChild(partsMap.eye_r);
+      if (partsMap.nose_mouth) bones.nose.addChild(partsMap.nose_mouth);
+      if (partsMap.ear_l) bones.ear_l.addChild(partsMap.ear_l);
+      if (partsMap.ear_r) bones.ear_r.addChild(partsMap.ear_r);
+
+      // 動態閉眼眼皮層 (Eyelids overlay)
+      bones.head.addChild(bones.eyelid_l);
+      bones.head.addChild(bones.eyelid_r);
+
+      // 設定標準初始樞紐位置 (Pivot / Anchor)
+      bones.hip.position.set(0, 40);
+      bones.torso.position.set(0, -35);
+      bones.head.position.set(0, -55);
+
+      // 耳朵根部樞紐點 (Ear Roots)
+      bones.ear_l.position.set(-45, -20);
+      partsMap.ear_l.anchor.set(0.7, 0.15); // 耳根掛載點
+
+      bones.ear_r.position.set(45, -20);
+      partsMap.ear_r.anchor.set(0.3, 0.15); // 耳根掛載點
+
+      // 手臂肩膀樞紐點 (Shoulders)
+      bones.arm_l.position.set(-35, -15);
+      partsMap.arm_l.anchor.set(0.7, 0.2);
+
+      bones.arm_r.position.set(35, -15);
+      partsMap.arm_r.anchor.set(0.3, 0.2);
+
+      // 腿部髖關節樞紐點 (Hips)
+      bones.leg_l.position.set(-20, 10);
+      partsMap.leg_l.anchor.set(0.5, 0.2);
+
+      bones.leg_r.position.set(20, 10);
+      partsMap.leg_r.anchor.set(0.5, 0.2);
+
+      // 眼睛位置
+      bones.eye_l.position.set(-18, 5);
+      bones.eye_r.position.set(18, 5);
+
+      // 置中於畫布
+      updateLayout();
+    }
+
+    function updateLayout() {
+      petContainer.position.set(app.screen.width / 2, app.screen.height / 2 + 10);
+    }
+
+    window.addEventListener('resize', () => {
+      app.renderer.resize(window.innerWidth, window.innerHeight);
+      updateLayout();
+    });
+
+    // 動態狀態控制參數
+    const state = {
+      time: 0,
+      breathSpeed: 2.2,
+      isDragging: false,
+      isFalling: false,
+      cursorX: 0,
+      cursorY: 0,
+      headTilt: 0,
+      earPhysicL: 0,
+      earPhysicR: 0,
+      earVelL: 0,
+      earVelR: 0,
+      blinkProgress: 0, // 0 = 睜開, 1 = 閉合
+      blinkTimer: 0
+    };
+
+    // 接收來自 Python 宿主視窗的互動事件
+    window.setPetScale = function(sizePx) {
+      const scale = sizePx / 245.0;
+      petContainer.scale.set(scale, scale);
+    };
+
+    window.updateCursorTarget = function(normX, normY) {
+      // normX, normY 為 -1.0 ~ 1.0 (相對於寵物中心)
+      state.cursorX = normX;
+      state.cursorY = normY;
+    };
+
+    window.setDragState = function(dragging) {
+      state.isDragging = dragging;
+    };
+
+    // 60 FPS 連續骨骼物理與動畫更新循環
+    app.ticker.add((delta) => {
+      state.time += delta * 0.016;
+
+      // 1. 平滑連續呼吸 (Continuous Respiration FK)
+      const breath = Math.sin(state.time * state.breathSpeed);
+      bones.torso.scale.y = 1.0 + breath * 0.025;
+      bones.torso.scale.x = 1.0 - breath * 0.012;
+      bones.head.position.y = -55 - breath * 1.5;
+
+      // 2. 視線平滑追蹤游標 (LookAt IK Interpolation)
+      const targetHeadRot = state.cursorX * 0.18; // 歪頭與轉向
+      bones.head.rotation += (targetHeadRot - bones.head.rotation) * 0.08;
+
+      const eyeTargetX = state.cursorX * 3.5;
+      const eyeTargetY = state.cursorY * 2.5;
+      bones.eye_l.position.x += ((-18 + eyeTargetX) - bones.eye_l.position.x) * 0.15;
+      bones.eye_l.position.y += ((5 + eyeTargetY) - bones.eye_l.position.y) * 0.15;
+      bones.eye_r.position.x += ((18 + eyeTargetX) - bones.eye_r.position.x) * 0.15;
+      bones.eye_r.position.y += ((5 + eyeTargetY) - bones.eye_r.position.y) * 0.15;
+
+      // 3. 自然隨機眨眼 (Smooth Eyelid Animation)
+      state.blinkTimer += delta * 0.016;
+      if (state.blinkTimer > 3.5) {
+        if (state.blinkProgress < 1.0) {
+          state.blinkProgress += 0.25; // 連續閉合
+        } else {
+          state.blinkTimer = 0; // 眨眼完畢重置
+        }
+      } else {
+        if (state.blinkProgress > 0.0) {
+          state.blinkProgress -= 0.25; // 連續張開
+        }
+      }
+
+      // 繪製平滑覆蓋眼皮 (非跳幀切圖)
+      drawSmoothEyelids(state.blinkProgress);
+
+      // 4. 耳朵次級動態與二階彈簧物理模擬 (Ear Spring Physics)
+      const earGravity = 0.08;
+      const earSpringK = 0.15;
+      const earDamp = 0.88;
+
+      // 被抓起懸空掙扎時耳朵強烈晃動
+      let targetEarAngleL = Math.sin(state.time * 6.0) * (state.isDragging ? 0.35 : 0.08);
+      let targetEarAngleR = -Math.sin(state.time * 6.0) * (state.isDragging ? 0.35 : 0.08);
+
+      // 疊加頭部旋轉造成的慣性反衝力
+      const headVel = (targetHeadRot - bones.head.rotation);
+      targetEarAngleL -= headVel * 1.2;
+      targetEarAngleR -= headVel * 1.2;
+
+      state.earVelL = (state.earVelL + (targetEarAngleL - state.earPhysicL) * earSpringK) * earDamp;
+      state.earPhysicL += state.earVelL;
+      bones.ear_l.rotation = state.earPhysicL;
+
+      state.earVelR = (state.earVelR + (targetEarAngleR - state.earPhysicR) * earSpringK) * earDamp;
+      state.earPhysicR += state.earVelR;
+      bones.ear_r.rotation = state.earPhysicR;
+
+      // 5. 抓起懸空四肢掙扎動作 (Struggle Kinematics)
+      if (state.isDragging) {
+        const kick = Math.sin(state.time * 12.0);
+        bones.arm_l.rotation = -0.4 + kick * 0.5;
+        bones.arm_r.rotation = 0.4 - kick * 0.5;
+        bones.leg_l.rotation = kick * 0.4;
+        bones.leg_r.rotation = -kick * 0.4;
+        bones.tail.rotation = Math.sin(state.time * 18.0) * 0.6;
+      } else {
+        bones.arm_l.rotation = Math.sin(state.time * 2.2) * 0.05;
+        bones.arm_r.rotation = -Math.sin(state.time * 2.2) * 0.05;
+        bones.leg_l.rotation = 0;
+        bones.leg_r.rotation = 0;
+        bones.tail.rotation = Math.sin(state.time * 1.8) * 0.1;
+      }
+    });
+
+    function drawSmoothEyelids(progress) {
+      bones.eyelid_l.clear();
+      bones.eyelid_r.clear();
+
+      if (progress <= 0.01) return;
+
+      const skinColor = 0xFCE2BA;
+      const eyeL = bones.eye_l.position;
+      const eyeR = bones.eye_r.position;
+
+      // 覆蓋平滑閉合多邊形
+      bones.eyelid_l.beginFill(skinColor);
+      bones.eyelid_l.drawRect(eyeL.x - 10, eyeL.y - 10, 20, 20 * progress);
+      bones.eyelid_l.endFill();
+
+      // 微笑閉眼線
+      bones.eyelid_l.lineStyle(2, 0x3C2415);
+      bones.eyelid_l.arc(eyeL.x, eyeL.y + 2 * progress, 7, 0, Math.PI);
+
+      bones.eyelid_r.beginFill(skinColor);
+      bones.eyelid_r.drawRect(eyeR.x - 10, eyeR.y - 10, 20, 20 * progress);
+      bones.eyelid_r.endFill();
+
+      bones.eyelid_r.lineStyle(2, 0x3C2415);
+      bones.eyelid_r.arc(eyeR.x, eyeR.y + 2 * progress, 7, 0, Math.PI);
+    }
+
+    window.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      return false;
+    });
+
+    loadAllParts();
+  </script>
+</body>
+</html>
