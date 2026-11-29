@@ -1,0 +1,286 @@
+{
+  "character": "GOLDIE",
+  "status": "revised composited sprites",
+  "size": [
+    192,
+    208
+  ],
+  "filePattern": "assets/{action}/{frame:02}.png",
+  "groundPixelY": 203,
+  "actions": {
+    "read_book": {
+      "frames": 8,
+      "fps": 8,
+      "loop": true,
+      "anchor": {
+        "x": 96,
+        "y": 203
+      }
+    },
+    "sit_swing_legs": {
+      "frames": 8,
+      "fps": 8,
+      "loop": true,
+      "anchor": {
+        "x": 96,
+        "y": 203
+      },
+      "notes": "Ground baseline y=203. For window placement use seat anchor x=96, y=172."
+    },
+    "roll": {
+      "frames": 12,
+      "fps": 12,
+      "loop": false,
+      "anchor": {
+        "x": 96,
+        "y": 203
+      },
+      "notes": "2D spin with tucked pose, moving toward screen right. Starts and ends prone."
+    },
+    "stretch": {
+      "frames": 8,
+      "fps": 8,
+      "loop": false,
+      "anchor": {
+        "x": 96,
+        "y": 203
+      },
+      "notes": "Raised paws are composited over an arms-out base."
+    },
+    "poke_cheek": {
+      "frames": 6,
+      "fps": 10,
+      "loop": false,
+      "anchor": {
+        "x": 96,
+        "y": 203
+      }
+    },
+    "hug_cursor": {
+      "frames": 6,
+      "fps": 8,
+      "loop": true,
+      "anchor": {
+        "x": 86,
+        "y": 48
+      },
+      "notes": "Draws its own cursor prop. Align the prop tip with the pointer coordinates."
+    },
+    "dodge_cursor": {
+      "frames": 6,
+      "fps": 12,
+      "loop": false,
+      "anchor": {
+        "x": 96,
+        "y": 203
+      },
+      "notes": "Dodges screen right. Mirror for the opposite direction. Final visual offset is +40 px."
+    },
+    "lie_window": {
+      "frames": 6,
+      "fps": 6,
+      "loop": true,
+      "anchor": {
+        "x": 96,
+        "y": 154
+      }
+    },
+    "hang_window": {
+      "frames": 8,
+      "fps": 8,
+      "loop": true,
+      "anchor": {
+        "x": 96,
+        "y": 47
+      }
+    },
+    "climb_window": {
+      "frames": 8,
+      "fps": 10,
+      "loop": false,
+      "anchor": {
+        "x": 96,
+        "y": 47,
+        "perFrameY": [
+          47,
+          52,
+          67,
+          89,
+          112,
+          137,
+          158,
+          172
+        ]
+      },
+      "notes": "Keep window edge fixed on screen by using perFrameY for the vertical origin.",
+      "next": "sit_window"
+    },
+    "sit_down": {
+      "frames": 6,
+      "fps": 8,
+      "loop": false,
+      "anchor": {
+        "x": 96,
+        "y": 203
+      }
+    },
+    "stand_up": {
+      "frames": 6,
+      "fps": 8,
+      "loop": false,
+      "anchor": {
+        "x": 96,
+        "y": 203
+      }
+    },
+    "lie_down": {
+      "frames": 6,
+      "fps": 8,
+      "loop": false,
+      "anchor": {
+        "x": 96,
+        "y": 203
+      }
+    },
+    "stand_up_from_lie": {
+      "frames": 6,
+      "fps": 8,
+      "loop": false,
+      "anchor": {
+        "x": 96,
+        "y": 203
+      }
+    },
+    "farewell": {
+      "frames": 10,
+      "fps": 10,
+      "loop": false,
+      "anchor": {
+        "x": 96,
+        "y": 203
+      },
+      "notes": "Moves toward the right edge of its sprite canvas. For a monitor-edge exit, translate the actor in the host application."
+    },
+    "chase_cursor": {
+      "frames": 8,
+      "fps": 10,
+      "loop": true,
+      "anchor": {
+        "x": 96,
+        "y": 203
+      },
+      "notes": "Faces left. Mirror when moving right."
+    },
+    "sit_window": {
+      "frames": 4,
+      "fps": 2,
+      "loop": true,
+      "anchor": {
+        "x": 96,
+        "y": 174
+      },
+      "notes": "Play the four-frame cycle occasionally for a natural blink."
+    },
+    "peek_window": {
+      "frames": 4,
+      "fps": 2,
+      "loop": true,
+      "anchor": {
+        "x": 96,
+        "y": 128
+      },
+      "notes": "Draw in front of the window edge. Torso is hidden."
+    },
+    "pull_up_window": {
+      "frames": 8,
+      "fps": 10,
+      "loop": false,
+      "anchor": {
+        "x": 96,
+        "y": 47,
+        "perFrameY": [
+          47,
+          62,
+          82,
+          105,
+          128,
+          128,
+          141,
+          154
+        ]
+      },
+      "notes": "Starts at hang_window, passes behind the edge, and ends at lie_window.",
+      "next": "lie_window"
+    },
+    "descend_window": {
+      "frames": 6,
+      "fps": 10,
+      "loop": false,
+      "anchor": {
+        "x": 96,
+        "y": 174,
+        "perFrameY": [
+          174,
+          164,
+          143,
+          116,
+          82,
+          47
+        ]
+      },
+      "notes": "Starts seated. Move the anchor from the window edge to the ground during descent.",
+      "next": "idle"
+    },
+    "idle": {
+      "frames": 6,
+      "fps": 6,
+      "loop": true,
+      "anchor": {
+        "x": 96,
+        "y": 203
+      },
+      "dir": "assets/base/idle"
+    },
+    "drag_struggle": {
+      "frames": 6,
+      "fps": 10,
+      "loop": true,
+      "anchor": {
+        "x": 96,
+        "y": 203
+      },
+      "dir": "assets/base/drag_struggle"
+    },
+    "remind_rest": {
+      "frames": 4,
+      "fps": 6,
+      "loop": false,
+      "anchor": {
+        "x": 96,
+        "y": 203
+      }
+    },
+    "sit_idle": {
+      "frames": 10,
+      "fps": 2,
+      "loop": true,
+      "anchor": {
+        "x": 96,
+        "y": 203
+      }
+    },
+    "sleep_idle": {
+      "frames": 8,
+      "fps": 4,
+      "loop": true,
+      "anchor": {
+        "x": 96,
+        "y": 203
+      }
+    }
+  },
+  "rest": {
+    "mode": "sit_then_sleep",
+    "sleepAfterSeconds": 900
+  }
+}

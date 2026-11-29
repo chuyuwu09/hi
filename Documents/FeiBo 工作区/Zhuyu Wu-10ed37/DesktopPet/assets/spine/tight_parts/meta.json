@@ -1,0 +1,236 @@
+{
+  "arm_l": {
+    "file": "arm_l.png",
+    "orig_box": [
+      27,
+      145,
+      57,
+      192
+    ],
+    "width": 30,
+    "height": 47,
+    "center_x": 42.0,
+    "center_y": 168.5
+  },
+  "arm_r": {
+    "file": "arm_r.png",
+    "orig_box": [
+      96,
+      145,
+      123,
+      192
+    ],
+    "width": 27,
+    "height": 47,
+    "center_x": 109.5,
+    "center_y": 168.5
+  },
+  "blush": {
+    "file": "blush.png",
+    "orig_box": [
+      40,
+      92,
+      114,
+      108
+    ],
+    "width": 74,
+    "height": 16,
+    "center_x": 77.0,
+    "center_y": 100.0
+  },
+  "brows": {
+    "file": "brows.png",
+    "orig_box": [
+      45,
+      60,
+      108,
+      76
+    ],
+    "width": 63,
+    "height": 16,
+    "center_x": 76.5,
+    "center_y": 68.0
+  },
+  "collar": {
+    "file": "collar.png",
+    "orig_box": [
+      55,
+      135,
+      98,
+      158
+    ],
+    "width": 43,
+    "height": 23,
+    "center_x": 76.5,
+    "center_y": 146.5
+  },
+  "ear_l": {
+    "file": "ear_l.png",
+    "orig_box": [
+      0,
+      31,
+      52,
+      169
+    ],
+    "width": 52,
+    "height": 138,
+    "center_x": 26.0,
+    "center_y": 100.0
+  },
+  "ear_r": {
+    "file": "ear_r.png",
+    "orig_box": [
+      101,
+      31,
+      153,
+      169
+    ],
+    "width": 52,
+    "height": 138,
+    "center_x": 127.0,
+    "center_y": 100.0
+  },
+  "eyelid_l": {
+    "file": "eyelid_l.png",
+    "orig_box": [
+      52,
+      82,
+      66,
+      87
+    ],
+    "width": 14,
+    "height": 5,
+    "center_x": 59.0,
+    "center_y": 84.5
+  },
+  "eyelid_r": {
+    "file": "eyelid_r.png",
+    "orig_box": [
+      87,
+      82,
+      101,
+      87
+    ],
+    "width": 14,
+    "height": 5,
+    "center_x": 94.0,
+    "center_y": 84.5
+  },
+  "eye_l": {
+    "file": "eye_l.png",
+    "orig_box": [
+      50,
+      75,
+      68,
+      98
+    ],
+    "width": 18,
+    "height": 23,
+    "center_x": 59.0,
+    "center_y": 86.5
+  },
+  "eye_r": {
+    "file": "eye_r.png",
+    "orig_box": [
+      85,
+      75,
+      103,
+      98
+    ],
+    "width": 18,
+    "height": 23,
+    "center_x": 94.0,
+    "center_y": 86.5
+  },
+  "head_base": {
+    "file": "head_base.png",
+    "orig_box": [
+      19,
+      4,
+      134,
+      161
+    ],
+    "width": 115,
+    "height": 157,
+    "center_x": 76.5,
+    "center_y": 82.5
+  },
+  "leg_l": {
+    "file": "leg_l.png",
+    "orig_box": [
+      33,
+      210,
+      77,
+      285
+    ],
+    "width": 44,
+    "height": 75,
+    "center_x": 55.0,
+    "center_y": 247.5
+  },
+  "leg_r": {
+    "file": "leg_r.png",
+    "orig_box": [
+      76,
+      210,
+      120,
+      285
+    ],
+    "width": 44,
+    "height": 75,
+    "center_x": 98.0,
+    "center_y": 247.5
+  },
+  "mouth_open": {
+    "file": "mouth_open.png",
+    "orig_box": [
+      72,
+      98,
+      83,
+      109
+    ],
+    "width": 11,
+    "height": 11,
+    "center_x": 77.5,
+    "center_y": 103.5
+  },
+  "nose_mouth": {
+    "file": "nose_mouth.png",
+    "orig_box": [
+      68,
+      82,
+      86,
+      112
+    ],
+    "width": 18,
+    "height": 30,
+    "center_x": 77.0,
+    "center_y": 97.0
+  },
+  "tail": {
+    "file": "tail.png",
+    "orig_box": [
+      36,
+      220,
+      52,
+      234
+    ],
+    "width": 16,
+    "height": 14,
+    "center_x": 44.0,
+    "center_y": 227.0
+  },
+  "torso": {
+    "file": "torso.png",
+    "orig_box": [
+      26,
+      129,
+      128,
+      231
+    ],
+    "width": 102,
+    "height": 102,
+    "center_x": 77.0,
+    "center_y": 180.0
+  }
+}

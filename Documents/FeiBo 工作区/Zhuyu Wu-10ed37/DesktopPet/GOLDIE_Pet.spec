@@ -2,10 +2,10 @@
 
 
 a = Analysis(
-    ['main.py'],
+    ['C:/Users/User/Documents/FeiBo 工作区/Zhuyu Wu-10ed37/DesktopPet/main.py'],
     pathex=[],
     binaries=[],
-    datas=[('config.json', '.'), ('assets', 'assets'), ('spine_engine', 'spine_engine')],
+    datas=[('C:/Users/User/Documents/FeiBo 工作区/Zhuyu Wu-10ed37/DesktopPet/config.json', '.'), ('C:/Users/User/Documents/FeiBo 工作区/Zhuyu Wu-10ed37/DesktopPet/assets', 'assets'), ('C:/Users/User/Documents/FeiBo 工作区/Zhuyu Wu-10ed37/DesktopPet/engine', 'engine'), ('C:/Users/User/Documents/FeiBo 工作区/Zhuyu Wu-10ed37/DesktopPet/spine_engine', 'spine_engine')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},
