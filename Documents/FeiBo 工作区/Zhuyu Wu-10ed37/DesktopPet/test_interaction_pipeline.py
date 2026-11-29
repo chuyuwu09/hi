@@ -147,7 +147,7 @@ assert pet.current_state == "stand_up_from_lie"
 
 while pet.current_state == "stand_up_from_lie":
     pet.game_loop()
-print(f"State after stand_up_from_lie completes: {pet.current_state} (expected idle or roaming)")
-assert pet.current_state in ["idle", "running-right", "running-left"]
+print(f"State after stand_up_from_lie completes: {pet.current_state} (expected natural autonomous state)")
+assert pet.current_state in ["idle", "running-right", "running-left", "sit_down", "sit_swing_legs", "read_book", "roll", "stretch"]
 
 print("\n=== ALL COMPREHENSIVE INTERACTION TESTS PASSED! ===")

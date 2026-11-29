@@ -11,7 +11,7 @@ import math
 import logging
 import ctypes
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple, Any
 
 class LASTINPUTINFO(ctypes.Structure):
     _fields_ = [("cbSize", ctypes.c_uint), ("dwTime", ctypes.c_uint)]
@@ -81,6 +81,7 @@ class GoldiePetWidget(QWidget):
 
         # 4. 載入動畫素材庫 (Codex v2 規格影格)
         self.assets_dir = self.root_dir / "assets"
+        self.manifest_actions: Dict[str, Any] = {}
         self.frames_cache: Dict[str, List[QPixmap]] = {}
         self.images_cache: Dict[str, List[QImage]] = {}
         self.load_all_animations()
@@ -114,10 +115,18 @@ class GoldiePetWidget(QWidget):
         self.chase_timer: float = 0.0        # 追逐游標維持計時 (避免瞬間中斷)
         self.hang_timer: float = 0.0         # 懸掛窗框計時 (用於接翻身上去)
         self.window_stay_timer: float = 0.0  # 窗框逗留總時間 (時間到滑落)
+        self.dodge_cooldown: float = 0.0     # 閃避游標冷卻計時 (避免頻繁抽搐)
+        self.facing_direction: int = 1       # 角色面朝方向 (1: 預設/向右, -1: 向左鏡像)
+
+        # 姿勢記憶系統：在摸頭/戳臉/連點後恢復先前姿勢 (窗上或地面坐姿)
+        self.pre_reaction_state: Optional[str] = None
 
         # 真實視窗互動與吸附 (Window Tracking)
         self.attached_hwnd: Optional[int] = None
         self.attached_offset_x: int = 0
+        self.window_interaction_enabled: bool = self.config.get("window_interaction", True)
+        self.exit_timeout_timer: float = 0.0
+        self.quit_timeout_timer: float = 0.0
 
         # 連續點擊與游標觀察
         self.click_history: List[float] = []
@@ -186,13 +195,28 @@ class GoldiePetWidget(QWidget):
     def save_config(self):
         try:
             with open(self.config_path, "w", encoding="utf-8") as f:
-                json.dump({"size": self.character_size, "allow_roam": self.allow_roam}, f, indent=2)
-            self.logger.info(f"Saved config: size={self.character_size}, allow_roam={self.allow_roam}")
+                json.dump({
+                    "size": self.character_size,
+                    "allow_roam": self.allow_roam,
+                    "window_interaction": self.window_interaction_enabled
+                }, f, indent=2)
+            self.logger.info(f"Saved config: size={self.character_size}, allow_roam={self.allow_roam}, window_interaction={self.window_interaction_enabled}")
         except Exception as e:
             self.logger.error(f"Error saving config: {e}")
 
     def load_all_animations(self):
-        """載入 Codex v2 規格動畫序列圖集 (動態載入全部動作目錄)"""
+        """載入 Codex v2 規格動畫序列圖集 (動態載入全部動作目錄) 與 manifest 錨點"""
+        # 讀取 manifest_revised.json 錨點設定
+        manifest_file = self.assets_dir / "manifest_revised.json"
+        if manifest_file.exists():
+            try:
+                with open(manifest_file, "r", encoding="utf-8") as mf:
+                    m_data = json.load(mf)
+                    self.manifest_actions = m_data.get("actions", {})
+                self.logger.info(f"Loaded manifest with {len(self.manifest_actions)} actions config.")
+            except Exception as me:
+                self.logger.error(f"Error reading manifest: {me}")
+
         v2_dir = self.assets_dir / "v2_frames"
         
         # 自動掃描所有子目錄
@@ -222,6 +246,32 @@ class GoldiePetWidget(QWidget):
                 self.frames_cache["idle"] = [pix]
                 self.images_cache["idle"] = [img]
                 self.logger.warning(f"Using fallback stand_perfect.png for idle state.")
+
+    def get_window_anchor(self, action: str, frame_idx: int) -> Tuple[int, int]:
+        """依據 manifest_revised.json 取得動作對齊視窗頂端的精確 (x, y) 錨點"""
+        # 如果是反應型動作 (摸頭/戳臉/連點) 且正吸附在視窗上，保持使用先前姿態的窗框錨點
+        if action in ["pet_head", "poke_cheek", "click_confused", "review"] and self.attached_hwnd:
+            base_act = self.pre_reaction_state or "sit_swing_legs"
+            return self.get_window_anchor(base_act, 0)
+
+        cfg = self.manifest_actions.get(action, {})
+        anchor = cfg.get("anchor", {"x": 96, "y": 203})
+        per_frame = anchor.get("perFrameY")
+        if per_frame and len(per_frame) > 0:
+            ay = per_frame[frame_idx % len(per_frame)]
+        else:
+            if action in ["sit_swing_legs", "sit_window"]:
+                ay = 172 # 視窗坐姿晃腳/端坐基準 y=172
+            elif action == "lie_window":
+                ay = 154 # 趴窗下巴貼沿基準 y=154
+            elif action == "peek_window":
+                ay = 128 # 探頭前爪趴框基準 y=128
+            elif action == "hang_window":
+                ay = 47  # 雙手懸掛外沿基準 y=47
+            else:
+                ay = anchor.get("y", 203)
+        ax = anchor.get("x", 96)
+        return ax, ay
 
     def apply_character_size(self, size: int, snap: bool = False):
         """套用 96 px 或 128 px 大小，更新視窗與工作列定位"""
@@ -286,6 +336,11 @@ class GoldiePetWidget(QWidget):
         roam_act.setChecked(self.allow_roam)
         roam_act.triggered.connect(self.toggle_roam)
 
+        win_act = tray_menu.addAction("啟用視窗互動 (吸附窗框)")
+        win_act.setCheckable(True)
+        win_act.setChecked(self.window_interaction_enabled)
+        win_act.triggered.connect(self.toggle_window_interaction)
+
         tray_menu.addSeparator()
         reset_act = tray_menu.addAction("貼齊右下角工作列")
         reset_act.triggered.connect(lambda: self.apply_character_size(self.character_size, snap=True))
@@ -302,6 +357,14 @@ class GoldiePetWidget(QWidget):
         """60 FPS 物理積分與動畫推進"""
         dt = 0.016
 
+        # 0. 退出超時保護：若處於退出狀態超過 2.2 秒強制關閉
+        if self.is_exiting:
+            self.exit_timeout_timer += dt
+            if self.exit_timeout_timer >= 2.2:
+                self.logger.info("Exit timeout protection reached (2.2s), forcing immediate shutdown.")
+                self.really_quit_pet()
+                return
+
         # 1. 動畫影格切換
         frames = self.frames_cache.get(self.current_state, [])
         num_frames = len(frames)
@@ -314,15 +377,14 @@ class GoldiePetWidget(QWidget):
                 next_frame = self.frame_index + steps
                 # 單次動畫處理字典 (當前動作: 結束後切換動作)
                 single_play_transitions = {
-                    "pet_head": "idle",
-                    "poke_cheek": "idle",
+                    "pet_head": "restore_posture",
+                    "poke_cheek": "restore_posture",
+                    "click_confused": "restore_posture",
                     "waving": "idle",
-                    "click_confused": "idle",
                     "wake": "stretch",
-                    "stretch": "idle",
+                    "stretch": "stand_up",
                     "roll": "stand_up_from_lie",
                     "dodge_cursor": "idle",
-                    "hug_cursor": "idle",
                     "climb_window": "sit_swing_legs",
                     "pull_up_window": "sit_swing_legs",
                     "descend_window": "jumping",
@@ -338,10 +400,20 @@ class GoldiePetWidget(QWidget):
                         if next_act == "exit_now":
                             self.really_quit_pet()
                             return
-                        if self.current_state == "descend_window":
-                            self.attached_hwnd = None
-                            self.physics.release_drag()
-                        self.current_state = next_act
+                        elif next_act == "restore_posture":
+                            # 恢復操作前的姿態 (例如在窗上維持窗上晃腳，坐姿維持坐姿)
+                            if self.pre_reaction_state and self.frames_cache.get(self.pre_reaction_state):
+                                self.current_state = self.pre_reaction_state
+                            elif self.attached_hwnd:
+                                self.current_state = "sit_swing_legs"
+                            else:
+                                self.current_state = "idle"
+                            self.pre_reaction_state = None
+                        else:
+                            if self.current_state == "descend_window":
+                                self.attached_hwnd = None
+                                self.physics.release_drag()
+                            self.current_state = next_act
                         self.frame_index = 0
                         self.frame_timer = 0.0
                     else:
@@ -384,8 +456,17 @@ class GoldiePetWidget(QWidget):
                     self.frame_timer = 0.0
                     self.logger.info("User activity detected: waking up from sleep.")
             else:
-                # 常規狀態下依閒置秒數逐步進入休息 (不在喚醒保護期內)
-                if now > self.wake_grace_until and self.current_state not in ["pet_head", "poke_cheek", "click_confused", "waving", "remind_rest", "farewell"]:
+                # 常規狀態下依閒置秒數逐步進入休息 (僅在地面待機/漫步且非游標互動或保護期內觸發)
+                cursor_near = False
+                try:
+                    cpos = QCursor.pos()
+                    if math.hypot(cpos.x() - (self.x() + self.win_width / 2), cpos.y() - (self.y() + self.win_height / 2)) <= 280.0:
+                        cursor_near = True
+                except Exception:
+                    pass
+
+                if (not self.attached_hwnd and not cursor_near and now > self.wake_grace_until and 
+                    self.current_state in ["idle", "running-right", "running-left", "sit_down", "failed"]):
                     if idle_sec >= self.idle_threshold_sleep:
                         if self.current_state != "sleep":
                             self.is_sleeping = True
@@ -396,7 +477,7 @@ class GoldiePetWidget(QWidget):
                         if self.current_state != "failed":
                             self.current_state = "failed" # 打瞌睡
                     elif idle_sec >= self.idle_threshold_sit:
-                        if self.current_state == "idle":
+                        if self.current_state in ["idle", "running-right", "running-left"]:
                             self.current_state = "sit_down" # 坐下等待
 
         # 3. 游標逗弄與互動邏輯 (抱住游標、追逐游標、閃避游標、歪頭觀察)
@@ -422,41 +503,62 @@ class GoldiePetWidget(QWidget):
                 self._last_cursor_pos = cursor_pos
                 self._last_dist = dist
 
-            # 3.1 抱住游標判定 (hug_cursor)：當游標懸停在小狗身上逗弄超過 0.45 秒
+            # 3.1 抱住游標判定 (hug_cursor)：當游標懸停在小狗身上慢速逗弄超過 0.45 秒
             body_radius = 52.0 * self.scale
-            if dist < body_radius:
+            if dist < body_radius and self._cursor_speed < 250.0:
                 self.cursor_hover_timer += dt
                 if self.cursor_hover_timer >= 0.45 and self.current_state in ["idle", "review", "chase_cursor", "sit_swing_legs"]:
                     if self.current_state != "hug_cursor":
+                        self.pre_reaction_state = self.current_state
                         self.current_state = "hug_cursor"
                         self.frame_index = 0
                         self.frame_timer = 0.0
                         self.logger.info("Cursor hovered closely: triggered hug_cursor!")
-            else:
+            elif dist >= body_radius:
                 self.cursor_hover_timer = 0.0
-                if self.current_state == "hug_cursor" and dist > body_radius + 40.0:
-                    self.current_state = "idle"
+                if self.current_state == "hug_cursor" and dist > body_radius + 35.0:
+                    # 游標移出小狗範圍，自然放開回到原姿態
+                    self.current_state = self.pre_reaction_state or "idle"
+                    self.pre_reaction_state = None
                     self.frame_index = 0
+                    self.frame_timer = 0.0
 
-            # 3.2 閃避判定 (dodge_cursor)：若游標高速衝向小狗 (原本在較遠處 last_dist > 140，瞬間衝入 dist < 130，且速度 > 600 px/s)
-            if self.current_state != "hug_cursor":
-                if dist < 130.0 and last_dist > 140.0 and self._cursor_speed > 600.0 and self.current_state in ["idle", "review", "chase_cursor", "running-right", "running-left"]:
+            # 3.2 閃避判定 (dodge_cursor)：若游標高速衝向小狗 (speed > 600 px/s)，朝游標反方向小跳躍避開
+            if self.current_state != "hug_cursor" and self.cursor_hover_timer == 0.0:
+                if dist < 130.0 and last_dist > 140.0 and self._cursor_speed > 600.0 and now > self.dodge_cooldown and self.current_state in ["idle", "review", "chase_cursor", "running-right", "running-left"]:
                     if self.frames_cache.get("dodge_cursor") and self.current_state != "dodge_cursor":
+                        self.dodge_cooldown = now + 2.5 # 2.5 秒冷卻避免反覆抽搐
                         self.current_state = "dodge_cursor"
                         self.frame_index = 0
                         self.frame_timer = 0.0
                         self.chase_timer = 0.0
-                        self.logger.info("Cursor rushed: triggered dodge_cursor.")
+                        
+                        # 實際產生向外側躲避位移 (約 40 px)
+                        dodge_dir = -1.0 if dx > 0 else 1.0
+                        dodge_offset = dodge_dir * 40.0 * self.scale
+                        self.physics.x += dodge_offset
+                        screen = QGuiApplication.screenAt(self.geometry().center()) or QGuiApplication.primaryScreen()
+                        if screen:
+                            avail = screen.availableGeometry()
+                            self.physics.x = max(float(avail.left() + 15), min(float(avail.right() - self.win_width - 15), self.physics.x))
+                        self.move(int(round(self.physics.x)), self.y())
+                        self.logger.info(f"Cursor rushed: triggered dodge_cursor with physical offset {dodge_offset:.1f}px.")
 
-                # 3.3 追逐游標判定 (chase_cursor)：當游標在 70 ~ 300 px 且慢速/中速移動時，邁步追向游標
+                # 3.3 追逐游標判定 (chase_cursor)：當游標在 70 ~ 300 px 且移動時，邁步等速追向游標
                 elif 70.0 <= dist <= 300.0 and 20.0 <= self._cursor_speed <= 700.0 and self.current_state in ["idle", "review", "chase_cursor", "running-right", "running-left"]:
                     if self.frames_cache.get("chase_cursor"):
                         self.current_state = "chase_cursor"
-                        self.chase_timer = 2.0 # 鎖定追逐至少 2.0 秒
-                        # 向游標小跑追趕
-                        step = 42.0 * dt * (1 if dx > 0 else -1)
-                        self.move(int(self.x() + step), self.y())
-                        self.physics.x = float(self.x())
+                        self.chase_timer = 1.8 # 鎖定追逐至少 1.8 秒
+                        # 設定面朝游標方向 (dx > 0 游標在右, dx < 0 游標在左)
+                        self.facing_direction = 1 if dx > 0 else -1
+                        # 浮點數等速位移積分 (42 px/s)
+                        move_step = 42.0 * dt * (1.0 if dx > 0 else -1.0)
+                        self.physics.x += move_step
+                        screen = QGuiApplication.screenAt(self.geometry().center()) or QGuiApplication.primaryScreen()
+                        if screen:
+                            avail = screen.availableGeometry()
+                            self.physics.x = max(float(avail.left() + 15), min(float(avail.right() - self.win_width - 15), self.physics.x))
+                        self.move(int(round(self.physics.x)), self.y())
                         target_tilt = max(-7.0, min(7.0, (dx / 260.0) * 9.0))
                         self.physics.target_tilt = target_tilt
 
@@ -464,12 +566,18 @@ class GoldiePetWidget(QWidget):
                 elif self.current_state == "chase_cursor":
                     self.chase_timer -= dt
                     if self.chase_timer > 0.0 and dist > 45.0:
-                        step = 36.0 * dt * (1 if dx > 0 else -1)
-                        self.move(int(self.x() + step), self.y())
-                        self.physics.x = float(self.x())
+                        self.facing_direction = 1 if dx > 0 else -1
+                        move_step = 36.0 * dt * (1.0 if dx > 0 else -1.0)
+                        self.physics.x += move_step
+                        screen = QGuiApplication.screenAt(self.geometry().center()) or QGuiApplication.primaryScreen()
+                        if screen:
+                            avail = screen.availableGeometry()
+                            self.physics.x = max(float(avail.left() + 15), min(float(avail.right() - self.win_width - 15), self.physics.x))
+                        self.move(int(round(self.physics.x)), self.y())
                         target_tilt = max(-6.0, min(6.0, (dx / 260.0) * 8.0))
                         self.physics.target_tilt = target_tilt
                     else:
+                        # 接近游標 (dist <= 45.0) 或時間結束，自然停下
                         self.current_state = "idle"
                         self.physics.target_tilt = 0.0
 
@@ -572,8 +680,16 @@ class GoldiePetWidget(QWidget):
                 bounds = get_window_bounds(self.attached_hwnd)
                 if bounds:
                     w_left, w_top, w_right, w_bottom = bounds
+                    
+                    # 避免視窗縮窄造成小狗懸空或超出右界
+                    max_offset = max(20, (w_right - w_left) - int(60 * self.scale))
+                    self.attached_offset_x = max(10, min(self.attached_offset_x, max_offset))
                     target_x = w_left + self.attached_offset_x
-                    target_y = w_top - self.win_height + int(8 * self.scale)
+
+                    # 逐格精確錨點對齊窗框頂端
+                    anchor_x, anchor_y = self.get_window_anchor(self.current_state, self.frame_index)
+                    target_y = w_top - int(round(anchor_y * self.scale))
+
                     self.move(int(target_x), int(target_y))
                     self.physics.x = float(target_x)
                     self.physics.y = float(target_y)
@@ -589,33 +705,33 @@ class GoldiePetWidget(QWidget):
                             self.logger.info("Hang time reached: pulling up to window top!")
 
                     # 5.2 窗框逗留總時間：超過 25 秒自動探身滑落 (descend_window)
-                    self.window_stay_timer += dt
-                    if self.window_stay_timer >= 25.0 and self.current_state in ["sit_swing_legs", "sit_window", "peek_window", "lie_window"]:
-                        self.window_stay_timer = 0.0
-                        self.current_state = "descend_window"
-                        self.frame_index = 0
-                        self.frame_timer = 0.0
-                        self.logger.info("Window stay time reached: descending from window.")
-
-                    # 5.3 窗框上的特技自主行為 (在晃腳、趴窗、探頭、端坐之間隨機切換)
-                    elif self.current_state in ["sit_swing_legs", "sit_window", "peek_window", "lie_window"]:
-                        self.auto_action_timer += dt
-                        if self.auto_action_timer >= self.auto_action_duration:
-                            self.auto_action_timer = 0.0
-                            import random
-                            r = random.random()
-                            if r < 0.40:
-                                self.current_state = "sit_swing_legs" # 坐著晃腳
-                                self.auto_action_duration = random.uniform(5.0, 9.0)
-                            elif r < 0.65:
-                                self.current_state = "sit_window"     # 端坐看風景
-                                self.auto_action_duration = random.uniform(4.0, 7.0)
-                            elif r < 0.85:
-                                self.current_state = "peek_window"    # 探頭前爪趴框張望
-                                self.auto_action_duration = random.uniform(3.5, 6.0)
-                            else:
-                                self.current_state = "lie_window"     # 下巴貼框小憩
-                                self.auto_action_duration = random.uniform(4.0, 7.0)
+                    if self.current_state in ["sit_swing_legs", "sit_window", "peek_window", "lie_window"]:
+                        self.window_stay_timer += dt
+                        if self.window_stay_timer >= 25.0:
+                            self.window_stay_timer = 0.0
+                            self.current_state = "descend_window"
+                            self.frame_index = 0
+                            self.frame_timer = 0.0
+                            self.logger.info("Window stay time reached: descending from window.")
+                        else:
+                            # 5.3 窗框特技自主行為 (在晃腳、端坐、探頭、趴窗之間隨機切換)
+                            self.auto_action_timer += dt
+                            if self.auto_action_timer >= self.auto_action_duration:
+                                self.auto_action_timer = 0.0
+                                import random
+                                r = random.random()
+                                if r < 0.40:
+                                    self.current_state = "sit_swing_legs" # 坐著晃腳
+                                    self.auto_action_duration = random.uniform(5.0, 9.0)
+                                elif r < 0.65:
+                                    self.current_state = "sit_window"     # 端坐看風景
+                                    self.auto_action_duration = random.uniform(4.0, 7.0)
+                                elif r < 0.85:
+                                    self.current_state = "peek_window"    # 探頭前爪趴框張望
+                                    self.auto_action_duration = random.uniform(3.5, 6.0)
+                                else:
+                                    self.current_state = "lie_window"     # 下巴貼框小憩
+                                    self.auto_action_duration = random.uniform(4.0, 7.0)
             else:
                 # 視窗被關閉、最小化或消失：失去支撐，立即掉落！
                 self.logger.info(f"Attached window hwnd={self.attached_hwnd} closed/invalid: initiating fall.")
@@ -664,10 +780,15 @@ class GoldiePetWidget(QWidget):
         center_x = self.win_width / 2.0
         bottom_y = self.win_height
 
+        # 水平鏡像判定：chase_cursor 原畫朝左，向右追逐時鏡像翻轉
+        flip_x = 1.0
+        if self.current_state == "chase_cursor":
+            flip_x = -1.0 if self.facing_direction > 0 else 1.0
+
         painter.save()
         painter.translate(center_x, bottom_y + off_y)
         painter.rotate(tilt)
-        painter.scale(ps_x, ps_y)
+        painter.scale(ps_x * flip_x, ps_y)
 
         # 縮放繪製 Pixmap
         target_w = self.win_width
@@ -690,8 +811,12 @@ class GoldiePetWidget(QWidget):
         idx = self.frame_index % len(img_list)
         img = img_list[idx]
 
+        # 若當前有水平鏡像，轉換對應的 x
+        flip_x = -1.0 if (self.current_state == "chase_cursor" and self.facing_direction > 0) else 1.0
+        check_x = (self.win_width - 1 - x) if flip_x < 0 else x
+
         # 轉換座標至原始圖素 (192 x 208)
-        orig_x = int(x / self.scale)
+        orig_x = int(check_x / self.scale)
         orig_y = int(y / self.scale)
 
         if 0 <= orig_x < img.width() and 0 <= orig_y < img.height():
@@ -733,7 +858,17 @@ class GoldiePetWidget(QWidget):
             return
 
         if event.button() == Qt.MouseButton.LeftButton:
-            self.is_sleeping = False # 點擊立即喚醒
+            # 點擊睡眠中的角色：完整執行甦醒動畫流程 (wake -> stretch -> stand_up)
+            if self.is_sleeping or self.current_state in ["sleep", "failed"]:
+                self.is_sleeping = False
+                self.wake_grace_until = time.time() + 20.0
+                self.current_state = "wake"
+                self.frame_index = 0
+                self.frame_timer = 0.0
+                self.logger.info("Sleeping pet clicked: waking up through full wake->stretch sequence.")
+                event.accept()
+                return
+
             self.is_mouse_down = True
             self.is_dragging = False
             self.press_local_pos = event.pos()
@@ -794,19 +929,16 @@ class GoldiePetWidget(QWidget):
                 self.releaseMouse()
                 self.physics.target_tilt = 0.0
 
-                # 檢測腳底是否落在真實 Windows 視窗頂部邊框
+                # 檢測腳底是否落在真實 Windows 視窗頂部邊框 (需啟用視窗互動)
                 pet_bottom_y = self.y() + self.win_height - int(5 * self.scale)
                 pet_center_x = self.x() + self.win_width // 2
-                found = find_window_under_point(pet_center_x, pet_bottom_y, ignore_hwnd=int(self.winId()))
+                found = find_window_under_point(pet_center_x, pet_bottom_y, ignore_hwnd=int(self.winId())) if self.window_interaction_enabled else None
                 if found:
                     hwnd, rect = found
                     self.attached_hwnd = hwnd
                     self.attached_offset_x = self.x() - rect[0]
                     self.window_stay_timer = 0.0
                     self.hang_timer = 0.0
-                    snap_y = rect[1] - self.win_height + int(8 * self.scale)
-                    self.move(self.x(), snap_y)
-                    self.physics.y = float(snap_y)
                     self.physics.is_falling = False
                     self.physics.is_grounded = True
 
@@ -817,23 +949,24 @@ class GoldiePetWidget(QWidget):
 
                     if (dist_to_left < 70 or dist_to_right < 70) and self.frames_cache.get("hang_window"):
                         self.current_state = "hang_window" # 雙手扒住外沿懸掛
-                        self.frame_index = 0
-                        self.frame_timer = 0.0
-                        self.logger.info("Attached near window edge: triggered hang_window.")
                     elif random.random() < 0.5 and self.frames_cache.get("climb_window"):
                         self.current_state = "climb_window" # 翻身上窗框
-                        self.frame_index = 0
-                        self.frame_timer = 0.0
                     elif random.random() < 0.5 and self.frames_cache.get("pull_up_window"):
                         self.current_state = "pull_up_window" # 奮力拉起爬上
-                        self.frame_index = 0
-                        self.frame_timer = 0.0
                     else:
                         self.current_state = "sit_swing_legs" # 坐在視窗框上晃腳
-                        self.frame_index = 0
-                        self.frame_timer = 0.0
+
+                    self.frame_index = 0
+                    self.frame_timer = 0.0
                     self.wake_grace_until = time.time() + 15.0
-                    self.logger.info(f"Attached to window top: hwnd={hwnd}, rect={rect}")
+
+                    # 依據初始動作錨點精確對齊窗框頂端
+                    anchor_x, anchor_y = self.get_window_anchor(self.current_state, 0)
+                    snap_y = rect[1] - int(round(anchor_y * self.scale))
+                    self.move(self.x(), snap_y)
+                    self.physics.y = float(snap_y)
+
+                    self.logger.info(f"Attached to window top: hwnd={hwnd}, rect={rect}, state={self.current_state}, snap_y={snap_y}")
                     event.accept()
                     return
 
@@ -868,6 +1001,7 @@ class GoldiePetWidget(QWidget):
                 if len(self.click_history) >= 3 and now > self.confused_cooldown:
                     self.click_history.clear()
                     self.confused_cooldown = now + 3.0 # 進入 3 秒冷卻
+                    self.pre_reaction_state = self.current_state
                     self.current_state = "click_confused"
                     self.frame_index = 0
                     self.frame_timer = 0.0
@@ -877,12 +1011,14 @@ class GoldiePetWidget(QWidget):
                     release_pos = event.pos()
                     if self.is_cheek_hit(release_pos):
                         # 命中臉頰：觸發戳臉頰反應 (委屈/不滿)
+                        self.pre_reaction_state = self.current_state
                         self.current_state = "poke_cheek"
                         self.frame_index = 0
                         self.frame_timer = 0.0
                         self.logger.info("Cheek poked: triggering poke_cheek animation.")
                     elif self.is_head_hit(release_pos):
                         # 命中頭部/頭頂：觸發摸頭享受反應
+                        self.pre_reaction_state = self.current_state
                         self.current_state = "pet_head"
                         self.frame_index = 0
                         self.frame_timer = 0.0
@@ -930,7 +1066,7 @@ class GoldiePetWidget(QWidget):
             super().keyPressEvent(event)
 
     def show_context_menu(self, global_pos: QPoint):
-        """彈出原生右鍵選單"""
+        """彈出原生右鍵選單 (純淨管理功能，無手動動作干擾)"""
         menu = QMenu(self)
         menu.setTitle("GOLDIE 桌面寵物")
 
@@ -951,25 +1087,14 @@ class GoldiePetWidget(QWidget):
         roam_act.setChecked(self.allow_roam)
         roam_act.triggered.connect(self.toggle_roam)
 
-        menu.addSeparator()
-        preview_menu = menu.addMenu("手動動作預覽 (測試)")
-        categories = {
-            "游標互動": ["pet_head", "poke_cheek", "chase_cursor", "hug_cursor", "dodge_cursor", "review", "click_confused", "drag_struggle"],
-            "視窗特技": ["sit_window", "sit_swing_legs", "peek_window", "lie_window", "hang_window", "climb_window", "pull_up_window", "descend_window"],
-            "生活休閒": ["read_book", "roll", "stretch", "idle", "running-right", "running-left", "waving"],
-            "姿態過渡": ["sit_down", "stand_up", "lie_down", "stand_up_from_lie"],
-            "睡眠與提醒": ["waiting", "failed", "sleep", "wake", "remind_rest", "farewell"]
-        }
-        for cat_name, acts in categories.items():
-            sub = preview_menu.addMenu(cat_name)
-            for act in acts:
-                if act in self.frames_cache:
-                    a = sub.addAction(act)
-                    a.triggered.connect(lambda checked=False, target=act: self.play_manual_action(target))
+        win_act = menu.addAction("啟用視窗互動 (吸附窗框)")
+        win_act.setCheckable(True)
+        win_act.setChecked(self.window_interaction_enabled)
+        win_act.triggered.connect(self.toggle_window_interaction)
 
         menu.addSeparator()
-        reset_act = menu.addAction("貼齊右下角工作列")
-        reset_act.triggered.connect(lambda: self.apply_character_size(self.character_size, snap=True))
+        reset_act = menu.addAction("重設位置 (貼齊工作列)")
+        reset_act.triggered.connect(self.reset_position)
 
         menu.addSeparator()
         quit_act = menu.addAction("關閉桌面寵物 (Esc)")
@@ -977,15 +1102,15 @@ class GoldiePetWidget(QWidget):
 
         menu.exec(global_pos)
 
-    def play_manual_action(self, action_name: str):
-        """手動播放指定動作 (開發者/測試模式)"""
-        if action_name in self.frames_cache and self.frames_cache[action_name]:
-            self.current_state = action_name
-            self.frame_index = 0
-            self.frame_timer = 0.0
-            self.is_sleeping = False
-            self.wake_grace_until = time.time() + 20.0
-            self.logger.info(f"Manual action triggered: {action_name}")
+    def reset_position(self):
+        """將寵物重設並貼齊螢幕右下角工作列"""
+        if self.attached_hwnd:
+            self.attached_hwnd = None
+            self.physics.is_falling = False
+            self.physics.is_grounded = True
+        self.current_state = "idle"
+        self.apply_character_size(self.character_size, snap=True)
+        self.logger.info("Reset pet position to taskbar corner.")
 
     def toggle_roam(self):
         """切換是否允許在工作列上自主漫步"""
@@ -995,19 +1120,40 @@ class GoldiePetWidget(QWidget):
         self.save_config()
         self.logger.info(f"Toggled allow_roam: {self.allow_roam}")
 
+    def toggle_window_interaction(self):
+        """切換是否允許吸附與攀爬桌面視窗"""
+        self.window_interaction_enabled = not self.window_interaction_enabled
+        if not self.window_interaction_enabled and self.attached_hwnd:
+            self.logger.info("Window interaction disabled while attached: descending from window.")
+            if self.frames_cache.get("descend_window"):
+                self.current_state = "descend_window"
+                self.frame_index = 0
+                self.frame_timer = 0.0
+            else:
+                self.attached_hwnd = None
+                self.physics.release_drag()
+                self.current_state = "jumping"
+        self.save_config()
+        self.logger.info(f"Toggled window_interaction_enabled: {self.window_interaction_enabled}")
+
     def quit_pet(self):
-        """觸發道別動畫後優雅關閉；若再次點擊或按下 Esc 則立即關閉"""
+        """觸發道別動畫後優雅關閉；若再次觸發或超時則立即結束"""
         if self.is_exiting:
             self.really_quit_pet()
             return
 
         self.logger.info("Executing quit_pet(): playing farewell animation before exit...")
         self.is_exiting = True
+        self.exit_timeout_timer = 0.0
         self.is_dragging = False
         self.attached_hwnd = None
-        self.current_state = "farewell"
-        self.frame_index = 0
-        self.frame_timer = 0.0
+
+        if self.frames_cache.get("farewell") and len(self.frames_cache["farewell"]) > 1:
+            self.current_state = "farewell"
+            self.frame_index = 0
+            self.frame_timer = 0.0
+        else:
+            self.really_quit_pet()
 
     def really_quit_pet(self):
         """立即完全終止程序：停止計時器、隱藏托盤、關閉視窗並結束程序"""
